@@ -6,6 +6,7 @@ import { type AppConfig, loadConfig } from "./config/env.js";
 import type { BotHandler } from "./core/bot-handler.js";
 import { BotManager } from "./core/bot-manager.js";
 import { EventBus } from "./core/event-bus.js";
+import { Heartbeat } from "./core/heartbeat.js";
 import { createIdentity } from "./core/identity.js";
 import { JobRunner } from "./core/job-runner.js";
 import { configureLogger, logger } from "./core/logger.js";
@@ -20,10 +21,15 @@ import { createPassportJob } from "./jobs/passport/index.js";
 
 async function main(): Promise<void> {
   const config = await loadConfig();
-  configureLogger(config.logLevel);
+  configureLogger(config.logLevel, config.logFormat);
 
-  if (config.testMode) {
-    logger.info("TEST_MODE enabled: no real publishes or external actions will be performed");
+  if (config.botMode === "live" && !config.testMode) {
+    logger.info("MODE=LIVE: publishes and external actions are enabled");
+  } else {
+    logger.info("MODE=DRY-RUN: no real publishes or external actions will be performed", {
+      botMode: config.botMode,
+      reason: config.botMode === "live" ? "config testMode=true" : "BOT_MODE is not live",
+    });
   }
 
   const client = new NostrClient({
@@ -41,9 +47,32 @@ async function main(): Promise<void> {
   bus.start();
   jobRunner.start();
 
-  logger.info("All systems started");
+  // HEALTHCHECK 用の状態ファイル（STATE_DIR/heartbeat.json）を 30 秒ごとに書く
+  // 切れたリレーは接続一覧から消えることがあるので、分母は設定上の購読リレー数にする
+  // （全断を「接続先 0 本」と取り違えて healthy にしないため）。
+  const subscribeRelays = new Set(config.relays.subscribe.map(normalizeRelayUrl));
+  const heartbeat = new Heartbeat(config.stateDir, () => {
+    const status = client.connectionStatus();
+    const connected = [...status.entries()].filter(
+      ([url, ok]) => ok && subscribeRelays.has(normalizeRelayUrl(url)),
+    ).length;
+    return {
+      mode: config.testMode ? "dry-run" : "live",
+      relaysConnected: connected,
+      relaysTotal: subscribeRelays.size,
+      lastEventAt: bus.lastEventAt?.toISOString() ?? null,
+    };
+  });
+  heartbeat.start();
 
-  setupShutdown(bus, jobRunner, client);
+  logger.info("All systems started", { stateDir: config.stateDir });
+
+  setupShutdown(bus, jobRunner, client, heartbeat);
+}
+
+/** 末尾スラッシュの有無で一致しないことがあるので揃える（pool は `wss://host/` で持つ） */
+function normalizeRelayUrl(url: string): string {
+  return url.trim().replace(/\/+$/, "").toLowerCase();
 }
 
 function registerBots(manager: BotManager, config: AppConfig): void {
@@ -184,9 +213,15 @@ function registerJobs(runner: JobRunner, client: NostrClient, config: AppConfig)
   );
 }
 
-function setupShutdown(bus: EventBus, jobRunner: JobRunner, client: NostrClient): void {
+function setupShutdown(
+  bus: EventBus,
+  jobRunner: JobRunner,
+  client: NostrClient,
+  heartbeat: Heartbeat,
+): void {
   const shutdown = (signal: string) => {
     logger.info(`Received ${signal}, shutting down...`);
+    heartbeat.stop();
     bus.stop();
     jobRunner.stop();
     client.close();
