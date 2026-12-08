@@ -1,0 +1,60 @@
+# awesome-nostr-apps
+
+Nostr の Bot（イベント駆動）と定期ジョブを 1 プロセスで常駐させる TypeScript（ESM）プロジェクト。
+EEW 配信は含めない（別システム）。機能の一覧は docs/features.md、設定の詳細は README.md、運用は DEPLOYMENT.md。
+
+## 構成
+
+```
+src/app.ts          起動。Bot・ジョブ・heartbeat を登録して開始。SIGTERM で終了
+src/config/         env.ts=環境変数（秘密・BOT_MODE 等）/ config.ts=非機密（Git 管理）/ config.local.ts=APP_ENV=LOCAL 時の上書き
+src/core/           NostrClient・EventBus（kind:1 購読は 1 本だけ）・BotManager・JobRunner（node-cron）・logger・heartbeat
+src/bots/           shinoemon（呼びかけ / SwitchBot / アメダス）・flowmeter-command・management・monitor・calendar
+src/jobs/           flowmeter・metadata-refresh・passport
+src/integrations/   switchbot・amedas（resvg で PNG）・nostr-media（NIP-96）・llm・discord
+src/healthcheck.ts  Docker の HEALTHCHECK（STATE_DIR/heartbeat.json を判定）
+src/test/           vitest
+```
+
+## コマンド
+
+Node は `~/.nvm/versions/node/v24.20.0/bin`（非対話シェルに PATH が無い）。
+
+```bash
+npm ci
+npm run typecheck
+npm run lint                     # biome lint
+npx vitest run src/test/<file>   # 最小テスト。変えた所に対応するファイルだけ
+npm test                         # 全件（PR 前に 1 回）
+npm run build && node dist/app.js
+```
+
+最小テストの対応: config/env → `config.test.ts` `bot-mode.test.ts` / bots → `bots-matching.test.ts` `basic-bots.test.ts` /
+switchbot → `switchbot.test.ts` / heartbeat → `heartbeat.test.ts` / nostr-client → `nostr-client.test.ts`
+
+## 起動・停止（ローカル）
+
+- **既定は dry-run**。`BOT_MODE=live` を付けたときだけ投稿する。ローカルで live にしない（本番と同じ鍵で二重投稿になる）。
+- 有効な Bot の `<BOT>_NSEC` が無いと起動しない。試験には使い捨て鍵を作って環境変数で渡す（.env に本番鍵を置かない）。
+- 起動すると実リレーに接続する（購読のみ）。確かめたら SIGTERM で止める。PID で止める（`pkill -f` を使わない）。
+- heartbeat は `STATE_DIR`（既定 `./data`、Git 管理外）に書く。
+
+## 罠
+
+- **TZ**: cron（node-cron）と投稿文の日時（date-fns）はローカル時刻。Coolify サーバーは UTC なので Dockerfile で `TZ=Asia/Tokyo` を固定している。外すと 9 時間ずれる。
+- **フォント**: 気温グラフは resvg の `loadSystemFonts`。日本語フォント（イメージでは fonts-noto-cjk）が無いと文字が消える。
+- **リレー接続数**: `pool.listConnectionStatus()` は再接続に一度失敗したリレーを一覧から消し、復帰後も戻さないことがある。
+  分母は設定上のリレー数を使い、接続 0 本でも直近 5 分に受信していれば healthy とする（`checkHeartbeat`）。
+  起動時の初回接続が全滅すると再接続されない既知の問題がある（#5）。
+- **biome format**: 既存ファイルに整形差分が残っている。新規・変更箇所だけ整形し、無関係な整形を PR に混ぜない。
+- `config.ts` は Git 管理で秘密を置かない。秘密は環境変数（.env / Coolify）。
+- 新旧コンテナの重なり・旧環境との並走は二重応答になる。Rolling Update は無効。
+
+## Coolify での運用
+
+- アプリ: `awesome-nostr-apps`（uuid `lq6cjtwsnztsu3g8xtxojarb`）、プロジェクト `bots` / `production`、build pack `dockerfile`、ドメイン・ポートなし、Volume なし（`/data` は heartbeat だけ）。
+- 戻し先として LXC（systemd）を止めたまま残している。LXC のコードは更新しない（BOT_MODE 導入前の版のまま）。
+- 作業機に docker は無い。イメージのビルド確認は Coolify のデプロイで行う。
+- 秘密はユーザーが画面で入れる。確認は `list_env_keys`（名前のみ）。
+- 設定（機能の ON/OFF・cron・リレー）を変えるときは config.ts をコミット → 手動 Deploy。
+- Deploy は毎時 x0 分（flowmeter）を避ける。live への切り替えは「旧環境を止める → BOT_MODE=live」の順。詳細は DEPLOYMENT.md。
