@@ -32,6 +32,16 @@ describe("checkHeartbeat", () => {
     expect(checkHeartbeat({ ...base, relaysConnected: 0 }, t0)).toMatch(/disconnected/);
   });
 
+  it("接続数 0 でも 5 分以内に受信していれば healthy（一覧から消えたリレーの再接続）", () => {
+    const state = { ...base, relaysConnected: 0, lastEventAt: "2026-12-07T23:56:00.000Z" };
+    expect(checkHeartbeat(state, t0)).toBeNull();
+  });
+
+  it("接続数 0 で最後の受信が 5 分より前なら unhealthy", () => {
+    const state = { ...base, relaysConnected: 0, lastEventAt: "2026-12-07T23:54:00.000Z" };
+    expect(checkHeartbeat(state, t0)).toMatch(/disconnected/);
+  });
+
   it("まだ接続先が無い（total=0）なら接続数では落とさない", () => {
     expect(checkHeartbeat({ ...base, relaysConnected: 0, relaysTotal: 0 }, t0)).toBeNull();
   });

@@ -86,6 +86,7 @@ docker kill --signal=TERM <container>  # "Received SIGTERM, shutting down..." �
 | `METADATA_KEYS` | なし | **はい** | `metadataRefresh.enabled`（現在 false） | 対象アカウントの鍵（カンマ区切り）。無いと無効にして起動 |
 
 - Coolify 側の確認は `list_env_keys`（名前だけ）で行う。値は読まない。
+- **秘密の変数は「Available at Buildtime」を外す**（Runtime だけにする）。ビルドでは環境変数を使わず、build 引数に入るとイメージの履歴に残る。
 - `BOT_MODE` を入れなければ dry-run。dry-run でも Nostr の購読と SwitchBot の状態取得（読み取り）は行う。
 
 ---

@@ -38,8 +38,13 @@ export function readHeartbeat(stateDir: string): HeartbeatState {
   return JSON.parse(readFileSync(heartbeatPath(stateDir), "utf8")) as HeartbeatState;
 }
 
+/** 接続数が 0 でも、これより新しい受信があれば聞こえているとみなす */
+export const RECENT_EVENT_MS = 5 * 60_000;
+
 /**
  * 判定: 最終書き込みが maxAgeMs 以内で、リレーに 1 本以上つながっていれば healthy。
+ * nostr-tools は再接続に一度失敗したリレーを接続一覧から外し、復帰後も戻さないことがある。
+ * そのため接続数が 0 でも、直近 RECENT_EVENT_MS 以内に受信していれば healthy とする。
  * 理由を文字列で返す（healthy なら null）。
  */
 export function checkHeartbeat(
@@ -50,7 +55,11 @@ export function checkHeartbeat(
   const age = now - Date.parse(state.at);
   if (!Number.isFinite(age)) return "heartbeat has invalid timestamp";
   if (age > maxAgeMs) return `heartbeat is stale (${Math.round(age / 1000)}s old)`;
-  if (state.relaysTotal > 0 && state.relaysConnected === 0) return "all relays disconnected";
+  if (state.relaysTotal > 0 && state.relaysConnected === 0) {
+    const lastEvent = state.lastEventAt ? Date.parse(state.lastEventAt) : Number.NaN;
+    if (Number.isFinite(lastEvent) && now - lastEvent <= RECENT_EVENT_MS) return null;
+    return "all relays disconnected and no recent events";
+  }
   return null;
 }
 
