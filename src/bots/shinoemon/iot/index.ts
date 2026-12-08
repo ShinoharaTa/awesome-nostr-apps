@@ -250,9 +250,20 @@ function sortDevicesByName(devices: SwitchBotDevice[]): SwitchBotDevice[] {
   return [...devices].sort((a, b) => collator.compare(a.deviceName, b.deviceName));
 }
 
+/**
+ * 操作・状態確認の対象ライトを選ぶ。
+ * 名前を指定したときはその名前のデバイスだけを返し、一致しなければ空にする
+ * （種類での自動選択に戻すと、意図しないライトまで操作してしまうため）。
+ * 名前が未指定のときだけライト系デバイスを種類から自動選択する。
+ */
 function selectLights(devices: SwitchBotDevice[], names: string[]): SwitchBotDevice[] {
-  const named = selectByName(devices, names);
-  if (named.length > 0) return named;
+  if (names.length > 0) {
+    const named = selectByName(devices, names);
+    if (named.length === 0) {
+      logger.warn("No SwitchBot light matched lightDeviceNames", { names });
+    }
+    return named;
+  }
   return devices.filter((device) => /light|ライト|照明/i.test(device.deviceType));
 }
 

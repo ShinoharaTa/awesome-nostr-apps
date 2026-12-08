@@ -7,6 +7,18 @@ export interface SwitchBotDevice {
   deviceId: string;
   deviceName: string;
   deviceType: string;
+  /** 赤外線リモコン（ハブ3 等を経由）なら true。status 取得は不可。 */
+  infrared?: boolean;
+  /** 赤外線リモコンが経由するハブのデバイスID */
+  hubDeviceId?: string;
+}
+
+/** /devices の赤外線リモコン項目。deviceType ではなく remoteType を持つ。 */
+interface InfraredRemote {
+  deviceId: string;
+  deviceName: string;
+  remoteType: string;
+  hubDeviceId?: string;
 }
 
 export interface SwitchBotConfig {
@@ -47,8 +59,19 @@ export class SwitchBotClient {
   async getDevices(): Promise<SwitchBotDevice[]> {
     try {
       const res = await fetch(`${BASE_URL}/devices`, { headers: this.authHeaders() });
-      const data = (await res.json()) as { body?: { deviceList?: SwitchBotDevice[] } };
-      return data.body?.deviceList ?? [];
+      const data = (await res.json()) as {
+        body?: { deviceList?: SwitchBotDevice[]; infraredRemoteList?: InfraredRemote[] };
+      };
+      const physical = data.body?.deviceList ?? [];
+      // ハブ3 等を経由する赤外線リモコン（ライト・エアコン等）。remoteType を deviceType 扱いにする。
+      const infrared: SwitchBotDevice[] = (data.body?.infraredRemoteList ?? []).map((remote) => ({
+        deviceId: remote.deviceId,
+        deviceName: remote.deviceName,
+        deviceType: remote.remoteType,
+        infrared: true,
+        hubDeviceId: remote.hubDeviceId,
+      }));
+      return [...physical, ...infrared];
     } catch (error) {
       logger.error("SwitchBot getDevices failed", { error: String(error) });
       return [];

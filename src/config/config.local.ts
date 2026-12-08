@@ -26,7 +26,8 @@ const override = {
       smartHome: ["npub1l60d6h2uvdwa9yq0r7r2suhgrnsadcst6nsx2j03xwhxhu2cjyascejxe5"],
     },
     home: {
-      lightDeviceNames: [],
+      // 「光ある？」「光あれ」の対象は天井照明「あかり」だけ。
+      lightDeviceNames: ["あかり"],
       allowControl: false,
     },
   },
