@@ -39,8 +39,10 @@ npm run dev           # 開発実行（tsx watch）
 
 ```bash
 npm run build
-npm start
+BOT_MODE=live npm start   # BOT_MODE=live が無いと dry-run（投稿しない）
 ```
+
+Coolify（Docker）で動かす手順は [DEPLOYMENT.md](DEPLOYMENT.md) を参照してください。
 
 ### Debian/Ubuntu でデーモン化する（systemd）
 
@@ -82,6 +84,7 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=/opt/awesome-nostr-apps
 Environment=NODE_ENV=production
+Environment=BOT_MODE=live
 ExecStart=/usr/bin/node /opt/awesome-nostr-apps/dist/app.js
 Restart=always
 RestartSec=10
@@ -217,11 +220,13 @@ systemctl restart awesome-nostr-apps
 一方、`DISCORD_WEBHOOK_URL`（monitor）や `METADATA_KEYS`（metadataRefresh）が無い機能は、
 警告を出して自動的に無効化され、起動は継続します。
 
-## テストモード
+## テストモード（dry-run）
 
-`config.ts` の `testMode: true` を設定すると、Nostr への実投稿や外部サービスへの
-実操作を行わず、送信予定内容をログ出力します。`config.local.ts` は既定で `testMode: true`
-です。実運用前の動作確認に使ってください。
+**既定は dry-run です。** 環境変数 `BOT_MODE=live` を明示したときだけ実際に投稿します。
+dry-run では Nostr への実投稿や外部サービスへの実操作（SwitchBot 点灯・Discord 通知・画像アップロード）を
+行わず、送信予定内容をログ出力します。`BOT_MODE` に `dry-run` / `live` 以外の値を入れると起動エラーです。
+
+`config.ts` の `testMode: true` でも dry-run になります（`BOT_MODE=live` より優先）。
 
 ## 各機能の出自
 

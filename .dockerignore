@@ -1,0 +1,20 @@
+# build ステージで typecheck・lint・test を実行するので、テストファイルと
+# 設定ファイル（biome.json・tsconfig.json）は入れたままにする。
+.git
+.claude
+.cursor
+node_modules
+dist
+data
+docs
+*.log
+log
+.env
+.env.*
+!.env.sample
+# 参照用のシンボリックリンク（.gitignore と同じ）
+awesome-bot
+NostrIot
+OnlineConcierge
+nostr-flowmeter-batch
+nostr-metadata-enhancer

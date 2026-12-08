@@ -37,6 +37,18 @@ function optKey(name: string): string | undefined {
   }
 }
 
+export type BotMode = "dry-run" | "live";
+
+/**
+ * BOT_MODE を解釈する。未設定は dry-run（投稿・外部操作をしない）。
+ * live を明示したときだけ実際に投稿する。それ以外の値は設定ミスとして起動を止める。
+ */
+export function resolveBotMode(value: string | undefined): BotMode {
+  const mode = value?.trim().toLowerCase() || "dry-run";
+  if (mode === "dry-run" || mode === "live") return mode;
+  throw new Error(`Invalid BOT_MODE "${value}": use "dry-run" or "live".`);
+}
+
 /**
  * npub / hex 公開鍵のリストを 64 文字 hex に正規化する。不正値は起動時に例外。
  */
@@ -58,8 +70,15 @@ export interface AppConfig {
   appEnv?: string;
   /** 読み込み元の説明（例: "config.ts + config.local.ts"） */
   configSource: string;
+  /** BOT_MODE 由来。live のときだけ投稿する */
+  botMode: BotMode;
+  /** dry-run または config.ts の testMode=true なら true（投稿・外部操作をしない） */
   testMode: boolean;
   logLevel: string;
+  /** LOG_FORMAT 由来。text（既定）/ json */
+  logFormat: "text" | "json";
+  /** STATE_DIR 由来。状態ファイル（heartbeat）の置き場所。既定 ./data（コンテナでは /data） */
+  stateDir: string;
   cooldownSec: number;
 
   relays: {
@@ -146,6 +165,10 @@ export async function loadConfig(): Promise<AppConfig> {
   // 鍵は「公開 Bot ごと」に持つ。内部 skill は公開 Bot の鍵で投稿する。
   // 「既定鍵 / メインアカウント」という概念は持たない。
   const appEnv = str("APP_ENV");
+  // 実行モード・ログ形式・状態ディレクトリ（秘密ではないが環境ごとに変える値）
+  const botMode = resolveBotMode(str("BOT_MODE"));
+  const logFormat = str("LOG_FORMAT") === "json" ? "json" : "text";
+  const stateDir = str("STATE_DIR") ?? "./data";
   const calendarApiKey = str("OPENROUTER_API_KEY") ?? str("OPENAI_API_KEY");
   const webhookUrl = str("DISCORD_WEBHOOK_URL");
   const switchBotToken = str("SWITCH_BOT_TOKEN");
@@ -160,8 +183,11 @@ export async function loadConfig(): Promise<AppConfig> {
   const merged: AppConfig = {
     appEnv,
     configSource: source,
-    testMode: file.testMode ?? false,
-    logLevel: file.logLevel ?? "info",
+    botMode,
+    testMode: botMode !== "live" || (file.testMode ?? false),
+    logLevel: str("LOG_LEVEL") ?? file.logLevel ?? "info",
+    logFormat,
+    stateDir,
     cooldownSec: file.cooldownSec ?? 20,
 
     relays: {

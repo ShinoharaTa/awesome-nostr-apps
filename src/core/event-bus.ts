@@ -16,6 +16,8 @@ export class EventBus {
   private subscription: { close: () => void } | null = null;
   private readonly seen = new Set<string>();
   private healthTimer: ReturnType<typeof setInterval> | null = null;
+  /** 最後に kind:1 を受信した時刻（heartbeat 用）。未受信なら null */
+  lastEventAt: Date | null = null;
 
   constructor(
     private readonly client: NostrClient,
@@ -59,6 +61,7 @@ export class EventBus {
   }
 
   private async dispatch(event: Event): Promise<void> {
+    this.lastEventAt = new Date();
     if (this.seen.has(event.id)) return;
     this.seen.add(event.id);
     if (this.seen.size > 5000) {

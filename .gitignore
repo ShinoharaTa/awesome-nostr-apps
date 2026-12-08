@@ -17,3 +17,6 @@ config.local.json
 /OnlineConcierge
 /nostr-flowmeter-batch
 /nostr-metadata-enhancer
+
+# 状態ファイル（heartbeat）の既定の置き場所（STATE_DIR 未指定時）
+/data/
