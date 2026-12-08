@@ -40,8 +40,9 @@ skill を順番に評価し、最初にマッチした skill だけを実行し�
 #### lightControl skill
 
 SwitchBot 設定ありのときだけ反応します。温湿度計は SwitchBot の温湿度系デバイスを自動選択し、
-`deviceName` の名前順で表示します。ライトは `shinoemon.home.lightDeviceNames` で指定できます
-（未指定ならライト系デバイスを自動選択）。ハブ（ハブ3 など）経由の赤外線リモコンも対象です。
+`deviceName` の名前順で表示します。ライトは `shinoemon.home.lightDeviceNames` で指定できます。
+名前を指定したときは一致するデバイスだけが対象で、一致しなければ何も操作しません。
+未指定ならライト系デバイスを種類から自動選択します。ハブ（ハブ3 など）経由の赤外線リモコンも対象です。
 赤外線リモコンは状態を取得できないため、「光ある？」では `状態不明` と返します。
 
 **アクセス制御（ACL）**: 下記コマンドは `shinoemon.acl.smartHome` に列挙した npub / hex からの

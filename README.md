@@ -149,7 +149,7 @@ systemctl restart awesome-nostr-apps
 | `<Bot/機能>.enabled` | その公開Bot/機能の有効/無効。`true` にしたら下表の秘密を `.env` に用意する |
 | `shinoemon.model` | しのえもんの予定解析などで使う LLM モデル名 |
 | `shinoemon.skills.*` | しのえもん内部 skill（`callResponse` / `lightControl` / `calendar`）の有効/無効 |
-| `shinoemon.home.lightDeviceNames` | 「光ある？」「光あれ！」で使う SwitchBot ライト名。空ならライト系デバイスを自動選択。ハブ経由の赤外線リモコンも対象 |
+| `shinoemon.home.lightDeviceNames` | 「光ある？」「光あれ！」で使う SwitchBot ライト名。指定時は一致するデバイスだけを操作し、一致しなければ何もしない。空ならライト系デバイスを自動選択。ハブ経由の赤外線リモコンも対象 |
 | 温湿度計 | 設定不要。SwitchBot の温湿度系デバイスを自動選択し、`deviceName` の名前順で表示 |
 | `shinoemon.home.allowControl` | `true` の時だけ「光あれ！」で実際にライトを点灯する |
 | `shinoemon.acl.smartHome` | スマートホーム操作（まいへや / 光ある？ / 光あれ）を許可する npub / hex。**空なら全員拒否**。ここに列挙した公開鍵からの投稿だけが反応する |

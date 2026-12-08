@@ -291,26 +291,63 @@ describe("IoTBot", () => {
     expect(switchBot.commands).toEqual([{ deviceId: "light-1", command: "turnOn" }]);
   });
 
-  it("controls only the light named ライト and ignores エアコン (hub3 infrared)", async () => {
-    const client = new MockNostrClient();
-    const switchBot = new MockSwitchBotClient([
+  describe("light selection with infrared remotes", () => {
+    const devices: SwitchBotDevice[] = [
+      { deviceId: "ceiling", deviceName: "あかり", deviceType: "Ceiling Light" },
+      { deviceId: "ir-light", deviceName: "寝室ライト", deviceType: "Light", infrared: true },
       {
         deviceId: "ir-aircon",
         deviceName: "エアコン",
         deviceType: "Air Conditioner",
         infrared: true,
       },
-      { deviceId: "ir-light", deviceName: "ライト", deviceType: "Light", infrared: true },
-    ]);
-    const bot = createIoTBot({
-      switchBot: switchBot as unknown as SwitchBotClient,
-      home: { lightDeviceNames: ["ライト"], allowControl: true },
-      allowedPubkeys: [ALLOWED],
+    ];
+
+    it("turns on only the named light and leaves other lights and the aircon alone", async () => {
+      const client = new MockNostrClient();
+      const switchBot = new MockSwitchBotClient(devices);
+      const bot = createIoTBot({
+        switchBot: switchBot as unknown as SwitchBotClient,
+        home: { lightDeviceNames: ["あかり"], allowControl: true },
+        allowedPubkeys: [ALLOWED],
+      });
+
+      await bot.action.execute(createMockEvent({ content: "光あれ" }), ctxOf(client));
+
+      expect(switchBot.commands).toEqual([{ deviceId: "ceiling", command: "turnOn" }]);
     });
 
-    await bot.action.execute(createMockEvent({ content: "光あれ" }), ctxOf(client));
+    it("does not fall back to other lights when no device matches the configured names", async () => {
+      const client = new MockNostrClient();
+      const switchBot = new MockSwitchBotClient(devices);
+      const bot = createIoTBot({
+        switchBot: switchBot as unknown as SwitchBotClient,
+        home: { lightDeviceNames: ["ライト"], allowControl: true },
+        allowedPubkeys: [ALLOWED],
+      });
 
-    expect(switchBot.commands).toEqual([{ deviceId: "ir-light", command: "turnOn" }]);
+      await bot.action.execute(createMockEvent({ content: "光あれ" }), ctxOf(client));
+
+      expect(switchBot.commands).toEqual([]);
+      expect(client.sent[0].content).toBe("点灯するライトが見つかりませんでした");
+    });
+
+    it("selects light-type devices (including infrared) when no names are configured", async () => {
+      const client = new MockNostrClient();
+      const switchBot = new MockSwitchBotClient(devices);
+      const bot = createIoTBot({
+        switchBot: switchBot as unknown as SwitchBotClient,
+        home: { lightDeviceNames: [], allowControl: true },
+        allowedPubkeys: [ALLOWED],
+      });
+
+      await bot.action.execute(createMockEvent({ content: "光あれ" }), ctxOf(client));
+
+      expect(switchBot.commands).toEqual([
+        { deviceId: "ceiling", command: "turnOn" },
+        { deviceId: "ir-light", command: "turnOn" },
+      ]);
+    });
   });
 
   it("matches commands in mention-prefixed content", async () => {
