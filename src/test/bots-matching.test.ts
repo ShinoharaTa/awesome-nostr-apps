@@ -291,6 +291,28 @@ describe("IoTBot", () => {
     expect(switchBot.commands).toEqual([{ deviceId: "light-1", command: "turnOn" }]);
   });
 
+  it("controls only the light named ライト and ignores エアコン (hub3 infrared)", async () => {
+    const client = new MockNostrClient();
+    const switchBot = new MockSwitchBotClient([
+      {
+        deviceId: "ir-aircon",
+        deviceName: "エアコン",
+        deviceType: "Air Conditioner",
+        infrared: true,
+      },
+      { deviceId: "ir-light", deviceName: "ライト", deviceType: "Light", infrared: true },
+    ]);
+    const bot = createIoTBot({
+      switchBot: switchBot as unknown as SwitchBotClient,
+      home: { lightDeviceNames: ["ライト"], allowControl: true },
+      allowedPubkeys: [ALLOWED],
+    });
+
+    await bot.action.execute(createMockEvent({ content: "光あれ" }), ctxOf(client));
+
+    expect(switchBot.commands).toEqual([{ deviceId: "ir-light", command: "turnOn" }]);
+  });
+
   it("matches commands in mention-prefixed content", async () => {
     const client = new MockNostrClient();
     const switchBot = new MockSwitchBotClient([

@@ -26,7 +26,8 @@ const override = {
       smartHome: ["npub1l60d6h2uvdwa9yq0r7r2suhgrnsadcst6nsx2j03xwhxhu2cjyascejxe5"],
     },
     home: {
-      lightDeviceNames: [],
+      // 「光あれ」の操作対象は名前「ライト」に限定（ハブ3 経由の赤外線ライト）。
+      lightDeviceNames: ["ライト"],
       allowControl: false,
     },
   },

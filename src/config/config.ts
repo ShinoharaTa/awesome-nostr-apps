@@ -58,7 +58,9 @@ const config = {
     },
     home: {
       // 温湿度計は SwitchBot のデバイスタイプから自動選択し、deviceName の名前順で表示する。
-      lightDeviceNames: [],
+      // 「光あれ」の操作対象は名前で限定する（エアコン等を巻き込まない）。
+      // ライトは「ライト」という名前で登録し、リビング ハブ3 経由で操作する。
+      lightDeviceNames: ["ライト"],
       // 「光あれ！」で実際にライトを点灯する場合のみ true。
       allowControl: true,
       // まいへや応答に添えるアメダス観測所（気象庁の観測所 ID）。
