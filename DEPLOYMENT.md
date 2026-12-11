@@ -160,6 +160,7 @@ LXC は**止めたまま残し、コードは更新しない**（2026-12-08 決�
 | `MODE=LIVE` / `MODE=DRY-RUN` | 起動時のモード |
 | `relay connected` / `relay disconnected` | リレーの接続変化（再接続はライブラリが行う） |
 | `All relays disconnected; waiting for auto-reconnect` | 全断（60 秒ごとの点検）。続くと unhealthy |
+| `No relay connection for 5 minutes; exiting to let the container restart` | 接続 0 本・受信なしが 5 分続いた。exit 1 してコンテナが再起動する（起動時の初回接続に失敗したリレーへは再接続されないため） |
 | `Job running` / `Job complete` / `Job error` | 定期ジョブ |
 | `heartbeat write failed` | `/data` に書けない（unhealthy になる） |
 

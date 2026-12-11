@@ -45,7 +45,7 @@ switchbot → `switchbot.test.ts` / heartbeat → `heartbeat.test.ts` / nostr-cl
 - **フォント**: 気温グラフは resvg の `loadSystemFonts`。日本語フォント（イメージでは fonts-noto-cjk）が無いと文字が消える。
 - **リレー接続数**: `pool.listConnectionStatus()` は再接続に一度失敗したリレーを一覧から消し、復帰後も戻さないことがある。
   分母は設定上のリレー数を使い、接続 0 本でも直近 5 分に受信していれば healthy とする（`checkHeartbeat`）。
-  起動時の初回接続が全滅すると再接続されない既知の問題がある（#5）。
+  起動時の初回接続に失敗したリレーへは再接続されないので、接続 0 本・受信なしが 5 分続いたら exit 1 してコンテナの再起動に任せる（#5）。
 - **biome format**: 既存ファイルに整形差分が残っている。新規・変更箇所だけ整形し、無関係な整形を PR に混ぜない。
 - `config.ts` は Git 管理で秘密を置かない。秘密は環境変数（.env / Coolify）。
 - 新旧コンテナの重なり・旧環境との並走は二重応答になる。Rolling Update は無効。

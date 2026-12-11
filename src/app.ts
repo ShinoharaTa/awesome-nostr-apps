@@ -51,18 +51,33 @@ async function main(): Promise<void> {
   // 切れたリレーは接続一覧から消えることがあるので、分母は設定上の購読リレー数にする
   // （全断を「接続先 0 本」と取り違えて healthy にしないため）。
   const subscribeRelays = new Set(config.relays.subscribe.map(normalizeRelayUrl));
-  const heartbeat = new Heartbeat(config.stateDir, () => {
-    const status = client.connectionStatus();
-    const connected = [...status.entries()].filter(
-      ([url, ok]) => ok && subscribeRelays.has(normalizeRelayUrl(url)),
-    ).length;
-    return {
-      mode: config.testMode ? "dry-run" : "live",
-      relaysConnected: connected,
-      relaysTotal: subscribeRelays.size,
-      lastEventAt: bus.lastEventAt?.toISOString() ?? null,
-    };
-  });
+  const heartbeat = new Heartbeat(
+    config.stateDir,
+    () => {
+      const status = client.connectionStatus();
+      const connected = [...status.entries()].filter(
+        ([url, ok]) => ok && subscribeRelays.has(normalizeRelayUrl(url)),
+      ).length;
+      return {
+        mode: config.testMode ? "dry-run" : "live",
+        relaysConnected: connected,
+        relaysTotal: subscribeRelays.size,
+        lastEventAt: bus.lastEventAt?.toISOString() ?? null,
+      };
+    },
+    // 接続 0 本・受信なしが 5 分続いたら終了し、コンテナの再起動で接続し直す（#5）。
+    // nostr-tools は起動時の初回接続に失敗したリレーへ再接続しないため。
+    (reason) => {
+      logger.error("No relay connection for 5 minutes; exiting to let the container restart", {
+        reason,
+      });
+      heartbeat.stop();
+      bus.stop();
+      jobRunner.stop();
+      client.close();
+      process.exit(1);
+    },
+  );
   heartbeat.start();
 
   logger.info("All systems started", { stateDir: config.stateDir });

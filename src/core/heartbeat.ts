@@ -66,10 +66,17 @@ export function checkHeartbeat(
 export class Heartbeat {
   private timer: ReturnType<typeof setInterval> | null = null;
   private readonly startedAt = new Date().toISOString();
+  private readonly stuck = new StuckDetector();
 
+  /**
+   * onStuck: 接続 0 本かつ受信なしが STUCK_EXIT_MS 続いたときに 1 回呼ぶ。
+   * nostr-tools は起動時の初回接続に失敗したリレーへ再接続しないので、
+   * プロセスを終了してコンテナの再起動に任せる（#5）。
+   */
   constructor(
     private readonly stateDir: string,
     private readonly collect: () => Omit<HeartbeatState, "at" | "startedAt">,
+    private readonly onStuck?: (reason: string) => void,
   ) {}
 
   start(): void {
@@ -84,15 +91,50 @@ export class Heartbeat {
   }
 
   private beat(): void {
+    const now = Date.now();
+    const state: HeartbeatState = {
+      at: new Date(now).toISOString(),
+      startedAt: this.startedAt,
+      ...this.collect(),
+    };
     try {
-      writeHeartbeat(this.stateDir, {
-        at: new Date().toISOString(),
-        startedAt: this.startedAt,
-        ...this.collect(),
-      });
+      writeHeartbeat(this.stateDir, state);
     } catch (error) {
       // 書けないと HEALTHCHECK が unhealthy になる。本体は止めない。
       logger.error("heartbeat write failed", { dir: this.stateDir, error: String(error) });
     }
+
+    const reason = checkHeartbeat(state, now);
+    if (this.stuck.update(reason, now) && reason) {
+      this.onStuck?.(reason);
+    }
+  }
+}
+
+/** 接続 0 本かつ受信なしがこれだけ続いたら、聞こえないまま残っているとみなす */
+export const STUCK_EXIT_MS = 5 * 60_000;
+
+/**
+ * unhealthy（接続なし・受信なし）が続いている時間を数える。
+ * 続いた時間が limitMs に達した最初の 1 回だけ true を返す。healthy に戻ったらリセット。
+ */
+export class StuckDetector {
+  private since: number | null = null;
+  private fired = false;
+
+  constructor(private readonly limitMs = STUCK_EXIT_MS) {}
+
+  update(reason: string | null, now: number): boolean {
+    if (!reason) {
+      this.since = null;
+      this.fired = false;
+      return false;
+    }
+    this.since ??= now;
+    if (!this.fired && now - this.since >= this.limitMs) {
+      this.fired = true;
+      return true;
+    }
+    return false;
   }
 }

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   type HeartbeatState,
+  StuckDetector,
   checkHeartbeat,
   readHeartbeat,
   writeHeartbeat,
@@ -62,5 +63,24 @@ describe("writeHeartbeat / readHeartbeat", () => {
     const stateDir = join(dir, "nested");
     writeHeartbeat(stateDir, base);
     expect(readHeartbeat(stateDir)).toEqual(base);
+  });
+});
+
+describe("StuckDetector", () => {
+  it("unhealthy が limit 続いた最初の 1 回だけ true", () => {
+    const d = new StuckDetector(300_000);
+    expect(d.update("all relays disconnected", 0)).toBe(false);
+    expect(d.update("all relays disconnected", 299_999)).toBe(false);
+    expect(d.update("all relays disconnected", 300_000)).toBe(true);
+    expect(d.update("all relays disconnected", 330_000)).toBe(false);
+  });
+
+  it("途中で healthy に戻ったら数え直す", () => {
+    const d = new StuckDetector(300_000);
+    d.update("x", 0);
+    d.update(null, 200_000);
+    expect(d.update("x", 250_000)).toBe(false);
+    expect(d.update("x", 549_999)).toBe(false);
+    expect(d.update("x", 550_000)).toBe(true);
   });
 });
