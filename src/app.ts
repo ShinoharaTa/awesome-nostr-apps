@@ -7,6 +7,7 @@ import type { BotHandler } from "./core/bot-handler.js";
 import { BotManager } from "./core/bot-manager.js";
 import { EventBus } from "./core/event-bus.js";
 import { Heartbeat } from "./core/heartbeat.js";
+import { startHttpServer } from "./core/http-server.js";
 import { createIdentity } from "./core/identity.js";
 import { JobRunner } from "./core/job-runner.js";
 import { configureLogger, logger } from "./core/logger.js";
@@ -47,7 +48,7 @@ async function main(): Promise<void> {
   bus.start();
   jobRunner.start();
 
-  // HEALTHCHECK 用の状態ファイル（STATE_DIR/heartbeat.json）を 30 秒ごとに書く
+  // 死活確認用の状態（STATE_DIR/heartbeat.json と HTTP の /healthz）を 30 秒ごとに更新する
   // 切れたリレーは接続一覧から消えることがあるので、分母は設定上の購読リレー数にする
   // （全断を「接続先 0 本」と取り違えて healthy にしないため）。
   const subscribeRelays = new Set(config.relays.subscribe.map(normalizeRelayUrl));
@@ -65,24 +66,27 @@ async function main(): Promise<void> {
         lastEventAt: bus.lastEventAt?.toISOString() ?? null,
       };
     },
-    // 接続 0 本・受信なしが 5 分続いたら終了し、コンテナの再起動で接続し直す（#5）。
-    // nostr-tools は起動時の初回接続に失敗したリレーへ再接続しないため。
+    // 接続 0 本・受信なしが 5 分続いたら購読を張り直す（#5）。
+    // nostr-tools は起動時の初回接続に失敗したリレーへ再接続しないが、失敗したリレーは
+    // pool の一覧から消えているので、購読し直せば新しく接続を試みる。
+    // プロセスは終了しない（LXC では PID 1 が終わると CT ごと止まるため）。
     (reason) => {
-      logger.error("No relay connection for 5 minutes; exiting to let the container restart", {
-        reason,
-      });
-      heartbeat.stop();
+      logger.error("No relay connection for 5 minutes; resubscribing", { reason });
       bus.stop();
-      jobRunner.stop();
-      client.close();
-      process.exit(1);
+      bus.start();
     },
   );
   heartbeat.start();
 
+  const httpServer = startHttpServer({
+    host: config.http.host,
+    port: config.http.port,
+    current: () => heartbeat.current(),
+  });
+
   logger.info("All systems started", { stateDir: config.stateDir });
 
-  setupShutdown(bus, jobRunner, client, heartbeat);
+  setupShutdown(bus, jobRunner, client, heartbeat, () => httpServer.close());
 }
 
 /** 末尾スラッシュの有無で一致しないことがあるので揃える（pool は `wss://host/` で持つ） */
@@ -233,9 +237,11 @@ function setupShutdown(
   jobRunner: JobRunner,
   client: NostrClient,
   heartbeat: Heartbeat,
+  closeHttp: () => void,
 ): void {
   const shutdown = (signal: string) => {
     logger.info(`Received ${signal}, shutting down...`);
+    closeHttp();
     heartbeat.stop();
     bus.stop();
     jobRunner.stop();

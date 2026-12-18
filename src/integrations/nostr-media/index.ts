@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
 import { finalizeEvent } from "nostr-tools";
+import { endpoints } from "../../config/endpoints.js";
 import { logger } from "../../core/logger.js";
-
-const DEFAULT_API_URL = "https://nostr.build/api/v2/nip96/upload";
 
 export interface Nip96UploaderConfig {
   /** NIP-98 署名に使う秘密鍵 (hex)。投稿する Bot と同じ鍵を渡す。 */
@@ -33,7 +32,7 @@ export class Nip96Uploader {
       logger.info("[TEST_MODE] media upload skipped", { filename });
       return null;
     }
-    const apiUrl = this.config.apiUrl ?? DEFAULT_API_URL;
+    const apiUrl = this.config.apiUrl ?? endpoints.nip96Upload();
     const sha256 = createHash("sha256").update(file).digest("hex");
     try {
       const authEvent = finalizeEvent(

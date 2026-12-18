@@ -1,3 +1,4 @@
+import { endpoints } from "../../config/endpoints.js";
 import { logger } from "../../core/logger.js";
 
 export interface ParsedSchedule {
@@ -15,16 +16,14 @@ export interface LlmConfig {
 
 /**
  * 自然言語から予定情報を抽出する LLM クライアント。
- * OpenRouter を優先し、OpenAI 互換エンドポイントへフォールバックする。
+ * OpenRouter を優先し、OpenAI 互換エンドポイントへフォールバックする（LLM_API_URL で差し替え可）。
  * 出自: OnlineConcierge CalendarBot の parseWithLLM。
  */
 export class LlmClient {
   private readonly endpoint: string;
 
   constructor(private readonly config: LlmConfig) {
-    this.endpoint = config.apiKey?.startsWith("sk-or-")
-      ? "https://openrouter.ai/api/v1/chat/completions"
-      : "https://api.openai.com/v1/chat/completions";
+    this.endpoint = endpoints.llm(config.apiKey);
   }
 
   get available(): boolean {

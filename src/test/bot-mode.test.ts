@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveBotMode } from "../config/env.js";
+import { resolveBotMode, resolvePort } from "../config/env.js";
 
 describe("resolveBotMode", () => {
   it("未設定・空は dry-run", () => {
@@ -16,5 +16,22 @@ describe("resolveBotMode", () => {
   it("それ以外は起動を止める", () => {
     expect(() => resolveBotMode("true")).toThrow(/BOT_MODE/);
     expect(() => resolveBotMode("production")).toThrow(/BOT_MODE/);
+  });
+});
+
+describe("resolvePort", () => {
+  it("未設定は 8080", () => {
+    expect(resolvePort(undefined)).toBe(8080);
+    expect(resolvePort(" ")).toBe(8080);
+  });
+
+  it("1〜65535 の整数を受け付ける", () => {
+    expect(resolvePort("3000")).toBe(3000);
+  });
+
+  it("それ以外は起動エラー", () => {
+    expect(() => resolvePort("0")).toThrow(/PORT/);
+    expect(() => resolvePort("70000")).toThrow(/PORT/);
+    expect(() => resolvePort("abc")).toThrow(/PORT/);
   });
 });
