@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
+import { endpoints } from "../../config/endpoints.js";
 import { logger } from "../../core/logger.js";
-
-const BASE_URL = "https://api.switch-bot.com/v1.1";
 
 export interface SwitchBotDevice {
   deviceId: string;
@@ -58,7 +57,7 @@ export class SwitchBotClient {
 
   async getDevices(): Promise<SwitchBotDevice[]> {
     try {
-      const res = await fetch(`${BASE_URL}/devices`, { headers: this.authHeaders() });
+      const res = await fetch(`${endpoints.switchbot()}/devices`, { headers: this.authHeaders() });
       const data = (await res.json()) as {
         body?: { deviceList?: SwitchBotDevice[]; infraredRemoteList?: InfraredRemote[] };
       };
@@ -80,7 +79,7 @@ export class SwitchBotClient {
 
   async getStatus(deviceId: string): Promise<Record<string, unknown> | null> {
     try {
-      const res = await fetch(`${BASE_URL}/devices/${deviceId}/status`, {
+      const res = await fetch(`${endpoints.switchbot()}/devices/${deviceId}/status`, {
         headers: this.authHeaders(),
       });
       const data = (await res.json()) as { body?: Record<string, unknown> };
@@ -104,7 +103,7 @@ export class SwitchBotClient {
       return true;
     }
     try {
-      const res = await fetch(`${BASE_URL}/devices/${deviceId}/commands`, {
+      const res = await fetch(`${endpoints.switchbot()}/devices/${deviceId}/commands`, {
         method: "POST",
         headers: this.authHeaders(),
         body: JSON.stringify({ command, parameter, commandType: "command" }),

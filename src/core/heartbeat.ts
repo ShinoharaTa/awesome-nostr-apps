@@ -69,9 +69,10 @@ export class Heartbeat {
   private readonly stuck = new StuckDetector();
 
   /**
-   * onStuck: 接続 0 本かつ受信なしが STUCK_EXIT_MS 続いたときに 1 回呼ぶ。
+   * onStuck: 接続 0 本かつ受信なしが STUCK_RESUBSCRIBE_MS 続くたびに呼ぶ。
    * nostr-tools は起動時の初回接続に失敗したリレーへ再接続しないので、
-   * プロセスを終了してコンテナの再起動に任せる（#5）。
+   * 呼び出し側で購読を張り直す（#5）。プロセスは終了しない
+   * （LXC では PID 1 が終わると CT ごと止まり、自動では起き上がらないため）。
    */
   constructor(
     private readonly stateDir: string,
@@ -88,6 +89,15 @@ export class Heartbeat {
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+  }
+
+  /**
+   * いまの状態（HTTP の /healthz 用）。問い合わせのたびに測り直す。
+   * 起動前（start() 前）は null。
+   */
+  current(): HeartbeatState | null {
+    if (!this.timer) return null;
+    return { at: new Date().toISOString(), startedAt: this.startedAt, ...this.collect() };
   }
 
   private beat(): void {
@@ -111,28 +121,27 @@ export class Heartbeat {
   }
 }
 
-/** 接続 0 本かつ受信なしがこれだけ続いたら、聞こえないまま残っているとみなす */
-export const STUCK_EXIT_MS = 5 * 60_000;
+/** 接続 0 本かつ受信なしがこれだけ続いたら、聞こえないまま残っているとみなして購読を張り直す */
+export const STUCK_RESUBSCRIBE_MS = 5 * 60_000;
 
 /**
  * unhealthy（接続なし・受信なし）が続いている時間を数える。
- * 続いた時間が limitMs に達した最初の 1 回だけ true を返す。healthy に戻ったらリセット。
+ * limitMs 続くたびに true を返す（張り直しても戻らなければ、また limitMs 後に true）。
+ * healthy に戻ったらリセット。
  */
 export class StuckDetector {
   private since: number | null = null;
-  private fired = false;
 
-  constructor(private readonly limitMs = STUCK_EXIT_MS) {}
+  constructor(private readonly limitMs = STUCK_RESUBSCRIBE_MS) {}
 
   update(reason: string | null, now: number): boolean {
     if (!reason) {
       this.since = null;
-      this.fired = false;
       return false;
     }
     this.since ??= now;
-    if (!this.fired && now - this.since >= this.limitMs) {
-      this.fired = true;
+    if (now - this.since >= this.limitMs) {
+      this.since = now;
       return true;
     }
     return false;

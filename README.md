@@ -42,7 +42,8 @@ npm run build
 BOT_MODE=live npm start   # BOT_MODE=live が無いと dry-run（投稿しない）
 ```
 
-Coolify（Docker）で動かす手順は [DEPLOYMENT.md](DEPLOYMENT.md) を参照してください。
+コンテナ（Proxmox VE の OCI イメージ由来 LXC）で動かす手順は [DEPLOYMENT.md](DEPLOYMENT.md) を参照してください。
+イメージは GitHub Actions が `ghcr.io/shinoharata/awesome-nostr-apps` にビルドします。設定はすべて環境変数で渡せます（`APP_CONFIG` ほか）。
 
 ### Debian/Ubuntu でデーモン化する（systemd）
 

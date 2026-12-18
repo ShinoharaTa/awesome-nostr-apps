@@ -1,6 +1,5 @@
+import { endpoints } from "../../config/endpoints.js";
 import { logger } from "../../core/logger.js";
-
-const BASE_URL = "https://www.jma.go.jp/bosai/amedas";
 
 /**
  * さいたま市および近隣のアメダス観測所（気象庁 amedastable.json より、さいたま市中心からの距離順）。
@@ -96,7 +95,7 @@ export class AmedasClient {
   /** latest_time.txt（例: "2026-07-08T10:50:00+09:00"）を JST の文字列のまま分解する。 */
   private async fetchLatestTime(): Promise<LatestTime | null> {
     try {
-      const res = await fetch(`${BASE_URL}/data/latest_time.txt`);
+      const res = await fetch(`${endpoints.amedas()}/data/latest_time.txt`);
       const text = (await res.text()).trim();
       const match = text.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
       if (!match) {
@@ -114,7 +113,7 @@ export class AmedasClient {
   private async fetchStation(stationId: string, latest: LatestTime): Promise<AmedasObservation | null> {
     // 地点別ファイルは 3 時間ごと（00/03/.../21 始まり）にまとまっている
     const block = String(Math.floor(Number(latest.hour) / 3) * 3).padStart(2, "0");
-    const url = `${BASE_URL}/data/point/${stationId}/${latest.year}${latest.month}${latest.day}_${block}.json`;
+    const url = `${endpoints.amedas()}/data/point/${stationId}/${latest.year}${latest.month}${latest.day}_${block}.json`;
     try {
       const res = await fetch(url);
       if (!res.ok) {

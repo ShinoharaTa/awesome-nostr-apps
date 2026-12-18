@@ -2,7 +2,7 @@ import dotenv from "dotenv";
 import { logger } from "../core/logger.js";
 import { toHexKey, toPubkeyHex } from "../shared/keys.js";
 import type { RelayInfo } from "./relays.js";
-import { type FileConfig, loadFileConfig } from "./schema.js";
+import { type FileConfig, applyEnvOverrides, loadFileConfig } from "./schema.js";
 
 dotenv.config();
 
@@ -50,6 +50,19 @@ export function resolveBotMode(value: string | undefined): BotMode {
 }
 
 /**
+ * PORT を解釈する。未設定は 8080。1〜65535 の整数以外は起動エラー。
+ */
+export function resolvePort(value: string | undefined): number {
+  const raw = value?.trim();
+  if (!raw) return 8080;
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`Invalid PORT "${value}": use an integer between 1 and 65535.`);
+  }
+  return port;
+}
+
+/**
  * npub / hex 公開鍵のリストを 64 文字 hex に正規化する。不正値は起動時に例外。
  */
 function pubkeyList(values: string[], source: string): string[] {
@@ -79,6 +92,8 @@ export interface AppConfig {
   logFormat: "text" | "json";
   /** STATE_DIR 由来。状態ファイル（heartbeat）の置き場所。既定 ./data（コンテナでは /data） */
   stateDir: string;
+  /** HOST / PORT 由来。死活確認の HTTP（/healthz）の待ち受け先。既定 0.0.0.0:8080 */
+  http: { host: string; port: number };
   cooldownSec: number;
 
   relays: {
@@ -169,6 +184,7 @@ export async function loadConfig(): Promise<AppConfig> {
   const botMode = resolveBotMode(str("BOT_MODE"));
   const logFormat = str("LOG_FORMAT") === "json" ? "json" : "text";
   const stateDir = str("STATE_DIR") ?? "./data";
+  const http = { host: str("HOST") ?? "0.0.0.0", port: resolvePort(str("PORT")) };
   const calendarApiKey = str("OPENROUTER_API_KEY") ?? str("OPENAI_API_KEY");
   const webhookUrl = str("DISCORD_WEBHOOK_URL");
   const switchBotToken = str("SWITCH_BOT_TOKEN");
@@ -176,8 +192,11 @@ export async function loadConfig(): Promise<AppConfig> {
   // 再 Publish 対象アカウント自身の鍵（Bot の投稿鍵とは別物）
   const metadataKeys = list("METADATA_KEYS");
 
-  // --- 非機密設定は config.ts(+config.<env>.ts) から ---
-  const { config: file, source } = await loadFileConfig(appEnv);
+  // --- 非機密設定は config.ts(+config.<env>.ts) を既定に、環境変数（APP_CONFIG / RELAYS_*）で上書き ---
+  const loaded = await loadFileConfig(appEnv);
+  const { config: file, applied } = applyEnvOverrides(loaded.config, process.env);
+  const source =
+    applied.length > 0 ? `${loaded.source} + env(${applied.join(", ")})` : loaded.source;
   logger.info(`Loaded config: ${source}`);
 
   const merged: AppConfig = {
@@ -188,6 +207,7 @@ export async function loadConfig(): Promise<AppConfig> {
     logLevel: str("LOG_LEVEL") ?? file.logLevel ?? "info",
     logFormat,
     stateDir,
+    http,
     cooldownSec: file.cooldownSec ?? 20,
 
     relays: {

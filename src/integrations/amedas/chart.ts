@@ -1,9 +1,9 @@
 import { Resvg } from "@resvg/resvg-js";
+import { endpoints } from "../../config/endpoints.js";
 import { logger } from "../../core/logger.js";
 import type { Nip96Uploader } from "../nostr-media/index.js";
 import { AMEDAS_ETRN, type AmedasClient } from "./index.js";
 
-const ETRN_BASE = "https://www.data.jma.go.jp/stats/etrn/view/daily_a1.php";
 const PAST_YEARS = 5;
 const WINDOW_DAYS = 10; // 今日の前後日数
 
@@ -120,7 +120,7 @@ export class TempRangeChart {
   private async fetchMonth(etrn: { prec: number; block: string }, year: number, month: number): Promise<void> {
     const key = this.monthKey(etrn, year, month);
     if (this.monthCache.has(key)) return;
-    const url = `${ETRN_BASE}?prec_no=${etrn.prec}&block_no=${etrn.block}&year=${year}&month=${month}&day=&view=`;
+    const url = `${endpoints.amedasEtrn()}?prec_no=${etrn.prec}&block_no=${etrn.block}&year=${year}&month=${month}&day=&view=`;
     const html = await (await fetch(url)).text();
     const days: Record<number, DayTemps> = {};
     for (const row of html.match(/<tr class="mtx"[^>]*>[\s\S]*?<\/tr>/g) ?? []) {

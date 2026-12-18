@@ -168,3 +168,58 @@ export async function loadFileConfig(appEnv?: string): Promise<LoadedFileConfig>
   validateRelays(merged, source);
   return { config: merged, source };
 }
+
+function csv(value: string | undefined): string[] | undefined {
+  if (!value?.trim()) return undefined;
+  const items = value
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  return items.length > 0 ? items : undefined;
+}
+
+/**
+ * 環境変数による上書き。config.ts（と APP_ENV の上書きファイル）の後に、次の順で重ねる。
+ * 1. APP_CONFIG: FileConfig と同じ形の JSON。ディープマージ（配列は丸ごと置き換え）
+ * 2. RELAYS_SUBSCRIBE / RELAYS_PUBLISH: カンマ区切りの URL。relays.* を置き換え
+ * 値はログに出さない（読み込み元の名前だけを返す）。
+ */
+export function applyEnvOverrides(
+  config: FileConfig,
+  env: Record<string, string | undefined>,
+): { config: FileConfig; applied: string[] } {
+  let result = config;
+  const applied: string[] = [];
+
+  const raw = env.APP_CONFIG?.trim();
+  if (raw) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (error) {
+      throw new Error(`APP_CONFIG is not valid JSON: ${(error as Error).message}`);
+    }
+    if (!isPlainObject(parsed)) {
+      throw new Error("APP_CONFIG must be a JSON object.");
+    }
+    result = deepMerge<FileConfig>(result, parsed as DeepPartial<FileConfig>);
+    applied.push("APP_CONFIG");
+  }
+
+  const subscribe = csv(env.RELAYS_SUBSCRIBE);
+  const publish = csv(env.RELAYS_PUBLISH);
+  if (subscribe || publish) {
+    result = {
+      ...result,
+      relays: {
+        subscribe: subscribe ?? result.relays.subscribe,
+        publish: publish ?? result.relays.publish,
+      },
+    };
+    if (subscribe) applied.push("RELAYS_SUBSCRIBE");
+    if (publish) applied.push("RELAYS_PUBLISH");
+  }
+
+  validateRelays(result, applied.length > 0 ? `env (${applied.join(", ")})` : "config");
+  return { config: result, applied };
+}

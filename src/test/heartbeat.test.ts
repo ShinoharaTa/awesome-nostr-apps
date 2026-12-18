@@ -67,12 +67,13 @@ describe("writeHeartbeat / readHeartbeat", () => {
 });
 
 describe("StuckDetector", () => {
-  it("unhealthy が limit 続いた最初の 1 回だけ true", () => {
+  it("unhealthy が limit 続くたびに true（張り直しても戻らなければ繰り返す）", () => {
     const d = new StuckDetector(300_000);
     expect(d.update("all relays disconnected", 0)).toBe(false);
     expect(d.update("all relays disconnected", 299_999)).toBe(false);
     expect(d.update("all relays disconnected", 300_000)).toBe(true);
     expect(d.update("all relays disconnected", 330_000)).toBe(false);
+    expect(d.update("all relays disconnected", 600_000)).toBe(true);
   });
 
   it("途中で healthy に戻ったら数え直す", () => {
